@@ -120,6 +120,9 @@ dense:                       # v4: share of pages set as dense small print (like
   fs: [14, 17]               # px, body type size band of a dense page
   line_height: [1.22, 1.38]
   margin: [60, 100]          # left/right margin of a dense page
+  box_p: 0.35                # share of dense pages set as a small central block of text
+  box_margin: [190, 270]     # left/right margin of such a block
+  box_top: [120, 200]        # top/bottom margin of such a block
   tables_fs: [15, 22]        # px type size band on table pages that are not dense
   tables_p: 0.35             # share of normal pages that carry tables
   tables_p_dense: 0.65        # share of dense pages that carry tables

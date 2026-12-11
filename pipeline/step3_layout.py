@@ -63,6 +63,9 @@ def faces_css(faces) -> str:
     return "".join(f"@font-face{{font-family:'{f['family']}';src:url('file://{(base / f['file']).resolve()}');font-weight:{f['weight']}}}" for f in faces or [])
 
 
+import random
+
+
 def build_html(paras, st: PageStyle, hand=None) -> str:
     from .handwriting import word_params as word_params_
     face = ""
@@ -90,10 +93,16 @@ def build_html(paras, st: PageStyle, hand=None) -> str:
                             toks.append(f'<span class="w">{_esc(w)}</span>')
                         wcount[0] += 1
                     tag = "th" if ri == 0 else "td"
-                    tds.append(f'<{tag} style="width:{p["cols"][ci] * 100:.0f}%">{" ".join(toks)}</{tag}>')
+                    cs = f'width:{p["cols"][ci] * 100:.0f}%'
+                    if p.get("messy"):                      # messy table: every cell gets its own small shift, size and padding
+                        mz = p["messy"]; cr = random.Random(f'{p["seed"]}|{ri}|{ci}')
+                        cs += f';position:relative;top:{cr.uniform(-2.2, 2.2) * mz:.1f}px;left:{cr.uniform(-3.5, 3.5) * mz:.1f}px;font-size:{cr.uniform(max(0.7, 1 - 0.16 * mz), 1 + 0.05 * mz):.2f}em;padding-top:{cr.uniform(0.05, 0.1 + 0.4 * mz):.2f}em;padding-bottom:{cr.uniform(0.05, 0.1 + 0.4 * mz):.2f}em'
+                        cs += f';vertical-align:{cr.choice(["top", "top", "middle", "bottom"])}'
+                        if ri > 0 and cr.random() < 0.25 * mz: cs += f';text-align:{cr.choice(["right", "center"])}'     # some cells sit off their column's usual alignment
+                    tds.append(f'<{tag} style="{cs}">{" ".join(toks)}</{tag}>')
                 rows_html.append("<tr>" + "".join(tds) + "</tr>")
             wcount[0] = 0
-            body.append(f'<div class="p tbl" data-i="{i}" data-kind="table"><table>{"".join(rows_html)}</table></div>')
+            body.append(f'<div class="p tbl t-{p.get("style", "grid")}{" tlong" if p.get("long") else ""}" data-i="{i}" data-kind="table"><table>{"".join(rows_html)}</table></div>')
             continue
         if hand:   # v2: words written by hand get class hw (inline-block so they can be tilted and shifted by the browser)
             toks = []
@@ -135,6 +144,12 @@ body{{width:{st.width}px;height:{st.height}px;position:relative;overflow:hidden;
 .p{{margin:0 0 var(--gap) 0;font-size:var(--fs);line-height:var(--lh);text-align:{st.align};text-justify:inter-word;hyphens:none;word-spacing:0}}
 .p:last-child{{margin-bottom:0}}
 .tbl{{margin:.2em auto .9em auto;width:92%}}.tbl table{{width:100%;border-collapse:collapse;table-layout:fixed;font-size:.92em;line-height:1.35}}.tbl th,.tbl td{{border:1.4px solid {st.ink};padding:.22em .5em;text-align:left;vertical-align:top;word-spacing:0}}.tbl th{{font-weight:700;background:rgba(0,0,0,.06)}}
+.tbl.t-rows th,.tbl.t-rows td{{border:0;border-bottom:1.2px solid {st.ink}}}
+.tbl.t-head th,.tbl.t-head td{{border:0}}.tbl.t-head th{{background:none;border-bottom:1.6px solid {st.ink}}}
+.tbl.t-none th,.tbl.t-none td{{border:0}}.tbl.t-none th{{background:none}}
+.tbl.t-outer table{{border:1.6px solid {st.ink}}}.tbl.t-outer th,.tbl.t-outer td{{border:0}}
+.tbl.t-dotted th,.tbl.t-dotted td{{border:0;border-bottom:1.3px dotted {st.ink}}}.tbl.t-dotted th{{background:none}}
+.tbl.tlong table{{font-size:.84em;line-height:1.28}}.tbl.tlong td,.tbl.tlong th{{text-align:justify}}.t-rows th,.t-rows td,.t-head th,.t-head td,.t-none th,.t-none td,.t-outer th,.t-outer td,.t-dotted th,.t-dotted td{{border:0;background:none}}.t-rows th,.t-rows td{{border-bottom:1.2px solid {st.ink}}}.t-head th{{border-bottom:1.6px solid {st.ink};border-top:1.6px solid {st.ink}}}.t-head tr:last-child td{{border-bottom:1.6px solid {st.ink}}}.t-outer table{{border:1.6px solid {st.ink}}}.t-dotted th,.t-dotted td{{border-bottom:1.4px dotted {st.ink}}}.t-none th{{background:none}}
 .title{{text-align:center;font-weight:700;font-size:1.65em;text-decoration:underline;text-underline-offset:.2em;margin-bottom:calc(var(--gap)*1.3)}}
 #sig{{position:absolute;left:{st.margin_l}px;top:{sig_top}px;width:{cw}px;height:{st.sig_h}px;display:flex;justify-content:space-between;align-items:flex-end;gap:36px}}
 .sg{{flex:1;text-align:center;font-size:calc(var(--fs)*.85)}}
@@ -370,6 +385,9 @@ def plan_page(cfg, rng, seed=None) -> PageStyle:
             lo, hi = dn["fs"]; ext["fs_range"] = [[lo, hi, 1.0, dn["line_height"]]]
             st.fs_min = lo - 1; st.align = "justify"
             st.margin_l = drng.randint(*dn["margin"]); st.margin_r = drng.randint(*dn["margin"])
+            if dn.get("box_p") and drng.random() < dn["box_p"]:         # a small central block: lots of text packed into a narrow box with wide margins, as on old registry forms
+                st.margin_l = drng.randint(*dn["box_margin"]); st.margin_r = drng.randint(*dn["box_margin"]); ext["box"] = True
+                st.margin_t = max(st.margin_t, drng.randint(*dn["box_top"])); st.margin_b = max(st.margin_b, drng.randint(*dn["box_top"]))
         elif has_tables:                                # tables need room: keep the type size moderate on table pages
             ext["fs_range"] = [dn["tables_fs"] + [1.0]]
         st.ext = ext

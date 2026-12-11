@@ -230,14 +230,22 @@ def _tables(g, rng):
               ["4", "भुगतान का माध्यम", f"{g['payment']}"],
               ["5", "स्टाम्प शुल्क", f"रुपये {g['stamp_duty']}"]], "cols": [0.10, 0.30, 0.60]}
     t_wit = {"kind": "table", "rows": [["क्रम", "साक्षी का नाम", "निवासी ग्राम"], ["1", w1["name"], w1["village"]], ["2", w2["name"], w2["village"]]], "cols": [0.12, 0.50, 0.38]}
-    for t in (t_bd, t_pay, t_wit):
+    styles = {"grid": 0.15, "rows": 0.20, "head": 0.15, "none": 0.25, "outer": 0.10, "dotted": 0.15}      # how the table is ruled; many real tables have few or no lines
+    pool = _pool(g); rng.shuffle(pool)
+    t_sch = {"kind": "table", "rows": [["क्रम", "संलग्न अभिलेख / शर्त का विवरण", "टिप्पणी"]] + [[str(i + 1), c, rng.choice(["प्रमाणित", "संलग्न", "देखें खंड", "मूल प्रति", "छायाप्रति"])] for i, c in enumerate(pool[:rng.randint(3, 5)])], "cols": [0.07, 0.75, 0.18], "long": True}
+    out = (t_bd, t_pay, t_wit, t_sch)
+    for t in out:
         t["text"] = " ".join(c for r in t["rows"] for c in r)
-    return t_bd, t_pay, t_wit
+        t["style"] = rng.choices(list(styles), weights=list(styles.values()))[0]
+        t["messy"] = rng.choice([0.6, 1.0, 1.4, 1.8, 2.2])
+        c = t["cols"]; j = [x * rng.uniform(0.7, 1.35) for x in c]; t["cols"] = [round(x / sum(j), 3) for x in j]      # uneven column widths            # per table: how irregular the cells are set (shifts, sizes, padding)
+        t["seed"] = f"tbl|{rng.randrange(10 ** 9)}"
+    return out
 
 
 def write_dense(g: dict, rng: random.Random, target_words: int, dense: bool, tables: bool) -> Doc:
     """v4: the usual deed, extended with standard clauses until about target_words (dense small-print pages), and/or with tables."""
-    base = TemplateWriter().write(g, rng, 10 ** 6 if dense else target_words)
+    base = TemplateWriter().write(g, rng, target_words)
     paras = list(base.paragraphs)
     if dense:
         pool = _pool(g); rng.shuffle(pool)
@@ -248,11 +256,13 @@ def write_dense(g: dict, rng: random.Random, target_words: int, dense: bool, tab
             extra.append({"kind": "body", "text": c}); words += len(c.split())
         paras = paras[:-1] + extra + paras[-1:]                        # extra clauses go before the closing paragraph
     if tables:
-        t_bd, t_pay, t_wit = _tables(g, rng)
+        t_bd, t_pay, t_wit, t_sch = _tables(g, rng)
         idx = {id(p): i for i, p in enumerate(paras)}
         prop_i = 2                                                      # title, preamble, property
         paras.insert(prop_i + 1, {"kind": "body", "text": "संपत्ति की चौहद्दी निम्न सारणी में दी गई है:"}); paras.insert(prop_i + 2, t_bd)
         cons_i = next(i for i, p in enumerate(paras) if "रुपये" in p["text"] and p["kind"] == "body")
         paras.insert(cons_i, {"kind": "body", "text": "संपत्ति एवं भुगतान का सारांश इस प्रकार है:"}); paras.insert(cons_i + 1, t_pay)
         paras.insert(len(paras) - 1, t_wit)
+        if dense and rng.random() < 0.6:                                # long small-print schedule of enclosures and conditions
+            paras.insert(len(paras) - 2, {"kind": "body", "text": "संलग्न अभिलेखों एवं शर्तों की सूची:"}); paras.insert(len(paras) - 2, t_sch)
     return Doc(paras, writer="template-dense")
