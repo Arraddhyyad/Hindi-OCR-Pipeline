@@ -23,10 +23,10 @@ def features(label: dict, cfg: dict) -> dict:
         if key not in ms: miss.append(key)
         return ms.get(key)
     n = max(1, len(label.get("words", [])))
-    cr, sh, oc = m("contrast_ratio"), m("sharpness_ratio"), m("occluded_frac")
+    cr, sh, oc = m("contrast_ratio"), (ms["edge_ratio"] if ("edge_ratio" in ms and sg.get("families")) else m("sharpness_ratio")), m("occluded_frac")
     fs = st.get("font_size") or 24
     fam = st.get("hand_font") if (st.get("page_style") == "handwritten") else st.get("font")
-    f = {"stage": ((sg.get("stage") or 1) - 1) / 4,
+    f = {"stage": (sum(sg["families"].values()) / 9) if sg.get("families") else ((sg.get("stage") or 1) - 1) / 4,
          "contrast": _clip(1 - cr) if cr is not None else 0.0,
          "sharpness": _clip(1 - sh) if sh is not None else 0.0,
          "occlusion": _clip((oc or 0) / 0.5),

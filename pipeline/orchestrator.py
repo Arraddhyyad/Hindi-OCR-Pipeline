@@ -21,6 +21,7 @@ from .step2_text import TemplateWriter, missing_facts
 from .step3_layout import PageStyle, Renderer, estimate_words, plan_page
 from .step4_compose import compose_page
 from .step5_degrade import degrade_page, degrade_page_staged
+from .step5_families import degrade_page_families, FAMILIES
 from .step6_export import write_dataset_page, split_of
 from .assets import AssetLib
 
@@ -132,7 +133,15 @@ class PageRunner:
             base_rec = None
             def go():
                 nonlocal base_rec
-                if sg:                                     # v2 staged mode: one image per page at a stage drawn from the weights
+                fm = cfg["degrade"].get("families") or {}
+                if fm.get("enabled"):                      # three independent controls (scan / paper / ink), each 0..3; fixed `levels` or drawn from `weights`
+                    lv = {}
+                    for fam in FAMILIES:
+                        if fam in (fm.get("levels") or {}): lv[fam] = int(fm["levels"][fam])
+                        else:
+                            w = fm["weights"][fam]; lv[fam] = random.Random(f"fam|{seed}|{fam}").choices([int(k) for k in w], weights=list(w.values()))[0]
+                    out, tgt, _, new_el, meta = degrade_page_families(composed, rec, self.lib, cfg, str(seed), lv, cfg["degrade"].get("paired", True))
+                elif sg:                                     # v2 staged mode: one image per page at a stage drawn from the weights
                     sw = sg["stage_weights"]
                     if sg.get("hard_stage_weights") and (rec.get("page", {}).get("ext") or {}).get("hard"): sw = sg["hard_stage_weights"]     # v2 hard pages: only the severe stages
                     stage = random.Random(f"stage|{seed}").choices([int(k) for k in sw], weights=list(sw.values()))[0]

@@ -29,7 +29,7 @@ def slim(rec):
     if ext: out["style"] = {"page_style": ext.get("page_style"), "font": rec["page"]["font"], "font_size": rec["page"]["font_size"],
                             "hand_font": (ext.get("hand") or {}).get("family"), "hand_words": ext.get("hand_words", 0)}
     dg = rec["degradation"]
-    if dg.get("stage"): out["stage"] = {"stage": dg["stage"], "name": dg["stage_name"], "measure": dg.get("measure")}      # staged degradation (v2) only
+    if dg.get("stage"): out["stage"] = {"stage": dg["stage"], "name": dg["stage_name"], "measure": dg.get("measure"), **({"families": dg["families"]} if dg.get("families") else {})}      # staged degradation (v2) only
     return out
 
 

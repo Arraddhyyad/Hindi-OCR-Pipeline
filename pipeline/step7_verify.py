@@ -107,8 +107,11 @@ def check_damage(rec, final_size):
     for it in rec["words_all"] + rec["elements"]:
         p = np.asarray(it["poly"], float)
         if p.shape != (4, 2) or not np.isfinite(p).all() or cv2.contourArea(p.astype(np.float32)) < 1: bad += 1
-    return {"folded_and_torn": _check("folds" in ops and "torn_edge" in ops and rec["degradation"]["severity"] in ("light", "medium", "heavy"),
-                                      f"ops={len(ops)} severity={rec['degradation']['severity']}"),
+    fam = rec["degradation"].get("families")
+    need = (fam or {}).get("paper", 2) >= 2 if fam else True        # independent damage controls: folds and a torn edge belong to paper level 2 and up
+    has = ("folds" in ops and "torn_edge" in ops) if need else True
+    return {"folded_and_torn": _check(has and rec["degradation"]["severity"] in ("light", "medium", "heavy"),
+                                      f"ops={len(ops)} severity={rec['degradation']['severity']}" + ("" if need else " (paper level < 2: folds not required)")),
             "polygons_valid": _check(bad == 0, f"{bad} bad polygons")}
 
 

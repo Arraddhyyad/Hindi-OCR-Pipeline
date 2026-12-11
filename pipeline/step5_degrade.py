@@ -455,7 +455,25 @@ def measure(final_rgb: np.ndarray, target_rgb, items) -> dict:
     if a and target_rgb is not None:
         b = stats(target_rgb)
         if b and b[0] > 0 and b[1] > 0: out["contrast_ratio"] = round(a[0] / b[0], 3); out["sharpness_ratio"] = round(a[1] / b[1], 3)
+        er = _edge_ratio(final_rgb, target_rgb, items)
+        if er is not None: out["edge_ratio"] = er
     return out
+
+
+def _edge_ratio(final_rgb, target_rgb, items):
+    """How much of the clean text edge strength survives: the slope of the final image's edge gradient on the clean target's edge gradient, over the body words.
+    About 1 for a sharp page, lower for blur or faded ink. Unlike the Laplacian-variance ratio, grain does not raise it (random noise averages out of a slope)."""
+    if final_rgb.shape[:2] != target_rgb.shape[:2]: return None
+    m = np.zeros(final_rgb.shape[:2], np.uint8)
+    for w in items:
+        if w.get("kind") in ("body", "table") and w.get("scored"): cv2.fillPoly(m, [np.round(np.asarray(w["poly"])).astype(np.int32)], 1)
+    if m.sum() < 100: return None
+    g = lambda im: cv2.GaussianBlur(cv2.cvtColor(im, cv2.COLOR_RGB2GRAY).astype(np.float32), (0, 0), 0.8)
+    gf, gt = g(final_rgb), g(target_rgb); sel = m > 0
+    sob = lambda a: (cv2.Sobel(a, cv2.CV_32F, 1, 0, ksize=3)[sel], cv2.Sobel(a, cv2.CV_32F, 0, 1, ksize=3)[sel])
+    (fx, fy), (tx, ty) = sob(gf), sob(gt)
+    den = float((tx * tx + ty * ty).sum())
+    return round(float((fx * tx + fy * ty).sum() / den), 3) if den > 0 else None
 
 
 def degrade_page_staged(composed: Image.Image, rec: dict, lib, cfg: dict, key: str, stage: int, paired: bool = True):
