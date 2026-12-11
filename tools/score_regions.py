@@ -15,7 +15,7 @@ from collections import defaultdict
 from pathlib import Path
 
 PUNCT = re.compile(r"[\s।॥.,;:!?()\[\]{}\"'“”‘’\-–—/\\|_*]+")
-KINDS = ("body", "title", "table", "header_text", "footer_text", "sig_label", "stamp_text", "correction")
+KINDS = ("body", "title", "table", "header_text", "footer_text", "sig_label", "stamp_text", "correction", "page_number", "photo_label", "plan_label")
 
 
 def norm(s): return PUNCT.sub("", s)

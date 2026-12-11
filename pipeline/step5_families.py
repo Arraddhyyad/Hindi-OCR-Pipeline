@@ -134,7 +134,7 @@ def degrade_page_families(composed: Image.Image, rec: dict, lib, cfg: dict, key:
         it["visible"] = round(min(1.0, iw * ih / area) * it.get("torn_visible", 1.0), 2)
     occ = [e for e in st.items if str(e.get("type", "")).startswith(D.OCCLUDERS)]
     for it in st.items:
-        if it.get("kind") in ("body", "table", "title", "sig_label", "header_text", "footer_text", "correction") and it.get("scored"):
+        if it.get("kind") in ("body", "table", "title", "sig_label", "header_text", "footer_text", "correction", "page_number", "photo_label", "plan_label") and it.get("scored"):
             b = it["bbox"]; area = max(1e-6, (b[2] - b[0]) * (b[3] - b[1])); mx = 0.0
             for e in occ:
                 e_b = e["bbox"]; ix = max(0, min(b[2], e_b[2]) - max(b[0], e_b[0])); iy = max(0, min(b[3], e_b[3]) - max(b[1], e_b[1]))

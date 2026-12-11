@@ -302,6 +302,7 @@ def add_notes(c: Ctx):
 
 # ------------------------------------------------------------------ entry point
 def compose_page(clean_png: bytes, rec: dict, lib: AssetLib, cfg: dict, rng: random.Random, renderer):
+    orig_cfg = cfg
     cfg = {**DEFAULTS, **cfg.get("compose", {})}
     clean = Image.open(io.BytesIO(clean_png)).convert("RGB"); W, H = clean.size
     nrng = np.random.default_rng(rng.randrange(2**31))
@@ -312,6 +313,7 @@ def compose_page(clean_png: bytes, rec: dict, lib: AssetLib, cfg: dict, rng: ran
     comp = {"paper": paper}
     comp["header"] = add_header(c)
     comp["footer"] = add_footer(c)
+    c.footer_mode = comp["footer"]["mode"]
     struck = []
     if hard:
         from . import hard_effects
@@ -325,6 +327,10 @@ def compose_page(clean_png: bytes, rec: dict, lib: AssetLib, cfg: dict, rng: ran
     add_signatures(c)
     add_marks(c)
     add_notes(c)
+    if orig_cfg.get("page_content"):                              # v5: photo block, site plan, page number, initials, registrar seal (own random stream)
+        from .step4b_artifacts import add_artifacts
+        c.rec = {**c.rec, "composition_footer_mode": c.footer_mode}
+        comp["artifacts"] = add_artifacts(c, orig_cfg)
     if hard: hard_effects.add_corrections(c, struck, random.Random(f"hardfx2|{rec['seed']}"))
     if hard: hard_effects.add_signatures_over_text(c, random.Random(f"hardfx3|{rec['seed']}"))
     img = Image.fromarray((np.clip(base, 0, 1) * 255).astype(np.uint8))

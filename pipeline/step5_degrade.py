@@ -9,7 +9,7 @@ from .imaging import place, poly_bbox, rect_polygon
 
 SEV = {"light": 0.6, "medium": 1.0, "heavy": 1.5}
 INKS = {"black": (20, 20, 28), "blueblack": (26, 26, 94), "blue": (23, 51, 143)}
-OCCLUDERS = ("stamp", "stamp_text", "ink_blot", "signature", "thumbprint", "overlap_text", "mark_", "margin_note", "stain", "finger", "tape")
+OCCLUDERS = ("stamp", "stamp_text", "ink_blot", "signature", "thumbprint", "overlap_text", "mark_", "margin_note", "stain", "finger", "tape", "reg_seal", "initials")
 
 
 class State:
@@ -402,7 +402,7 @@ def degrade_page(composed: Image.Image, rec: dict, lib, cfg: dict, rng: random.R
         it["visible"] = round(min(1.0, iw * ih / area) * it.get("torn_visible", 1.0), 2)
     occ = [e for e in st.items if str(e.get("type", "")).startswith(OCCLUDERS)]
     for it in st.items:
-        if it.get("kind") in ("body", "table", "title", "sig_label", "header_text", "footer_text", "correction") and it.get("scored"):
+        if it.get("kind") in ("body", "table", "title", "sig_label", "header_text", "footer_text", "correction", "page_number", "photo_label", "plan_label") and it.get("scored"):
             b = it["bbox"]; area = max(1e-6, (b[2] - b[0]) * (b[3] - b[1])); mx = 0.0
             for e in occ:
                 e_b = e["bbox"]; ix = max(0, min(b[2], e_b[2]) - max(b[0], e_b[0])); iy = max(0, min(b[3], e_b[3]) - max(b[1], e_b[1]))
@@ -549,7 +549,7 @@ def degrade_page_staged(composed: Image.Image, rec: dict, lib, cfg: dict, key: s
         it["visible"] = round(min(1.0, iw * ih / area) * it.get("torn_visible", 1.0), 2)
     occ = [e for e in st.items if str(e.get("type", "")).startswith(OCCLUDERS)]
     for it in st.items:
-        if it.get("kind") in ("body", "table", "title", "sig_label", "header_text", "footer_text", "correction") and it.get("scored"):
+        if it.get("kind") in ("body", "table", "title", "sig_label", "header_text", "footer_text", "correction", "page_number", "photo_label", "plan_label") and it.get("scored"):
             b = it["bbox"]; area = max(1e-6, (b[2] - b[0]) * (b[3] - b[1])); mx = 0.0
             for e in occ:
                 e_b = e["bbox"]; ix = max(0, min(b[2], e_b[2]) - max(b[0], e_b[0])); iy = max(0, min(b[3], e_b[3]) - max(b[1], e_b[1]))

@@ -302,6 +302,9 @@ class Renderer:
                 "signature": [[round(s[0], 1), round(s[1] - 95, 1), round(s[2], 1), round(s[1] - 4, 1)] for s in sig],
                 "body": [st.margin_l, st.margin_t + st.header_h, st.width - st.margin_r, st.margin_t + st.header_h + avail],
             }
+            if st.ext and st.ext.get("pc_h"):
+                zt = st.height - st.margin_b - st.footer_h - st.sig_h
+                slots["photo_zone"] = [st.margin_l, zt + 6, st.width - st.margin_r, zt + st.ext["pc_h"] - 6]
             fstat = pg.evaluate("[...document.fonts].map(f=>({family:f.family.replace(/['\\\"]/g,''),weight:f.weight,status:f.status}))") if st.ext else None
             return PageResult(status, png, words, lines, slots, fs, round(lh, 3), round(fill, 3), len(words), len(lines), fstat)
         finally:
@@ -391,6 +394,13 @@ def plan_page(cfg, rng, seed=None) -> PageStyle:
         elif has_tables:                                # tables need room: keep the type size moderate on table pages
             ext["fs_range"] = [dn["tables_fs"] + [1.0]]
         st.ext = ext
+    pcc = cfg.get("page_content")
+    if pcc:                                             # v5: reserve a block above the signature row for photos or a site plan (own random stream)
+        from .step4b_artifacts import PC_DEFAULTS, layout_choice
+        pcm = {**PC_DEFAULTS, **pcc}; ch = layout_choice(pcm, seed)
+        if ch != "none":
+            hh = pcm["photo_h"] if ch == "photos" else pcm["plan_h"]
+            ext = st.ext or {"faces": []}; ext["pc_block"] = ch; ext["pc_h"] = hh; st.ext = ext; st.sig_h += hh
     sp = cfg.get("size_plan")
     if sp:                                              # v2 only. Own random stream, so no draw of the original sampling is disturbed
         import random
