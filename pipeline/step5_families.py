@@ -34,6 +34,9 @@ def op_paper_age(st, rng, nrng, sev):
     d = np.minimum.reduce([xx / W, 1 - xx / W, yy / H, 1 - yy / H]) / 0.5                      # 0 at the edge, 1 in the middle
     ragged = D._noise_field(nrng, H, W, 60) * 0.06
     edge = np.clip(1 - (d + ragged) / (0.22 + 0.08 * s), 0, 1) ** 1.5
+    if getattr(st, "soft_edges", False):                                                        # wear is patchy: some stretches of the border darken, others hardly at all
+        patch = 0.35 + 0.65 * np.clip(D._noise_field(nrng, H, W, 220) * 0.5 + 0.5, 0, 1)
+        edge = edge * patch
     out = out * (1 - 0.30 * s * edge[..., None] * np.array([0.35, 0.60, 1.0], np.float32)[None, None, :])
     n = int(rng.uniform(25, 45) * s) if s > 0.9 else 0                                         # brown spots (foxing) only at level 3
     for _ in range(n):
@@ -66,6 +69,7 @@ def degrade_page_families(composed: Image.Image, rec: dict, lib, cfg: dict, key:
     st = State(img, img.copy() if paired else None, items)
     v = R("scan_bg").choice([0.04, 0.96, 0.5]); st.scan_bg = (v, v, v)
     st.cap_tear = bool(rl.get("cap_tear", False))
+    st.irregular_tear = bool(rl.get("irregular_tear", False)); st.organic_marks = bool(rl.get("organic_marks", False)); st.soft_edges = bool(rl.get("soft_edges", False))
     use_aug = dcfg.get("use_augraphy", True)
     s_scan, s_paper, s_ink = (STRENGTH[f][lv[f]] for f in FAMILIES)
 
@@ -122,7 +126,13 @@ def degrade_page_families(composed: Image.Image, rec: dict, lib, cfg: dict, key:
                     pick = R("scan_variant").choice(pool)
                 variant = realism.op_scan_of_scan(st, R("scan_of_scan"), N("scan_of_scan"), s_scan, pick)
             if rl.get("low_dpi") and lv["scan"] >= 3 and variant not in ("photocopy", "fax", "halftone"):   # black and white copies already lose the fine detail
-                realism.op_low_dpi(st, R("low_dpi"), N("low_dpi"), s_scan, rl.get("dpi"))
+                dpi = rl.get("dpi")
+                if not dpi and rl.get("min_final_px"):                                          # keep the smallest text readable after the shrink
+                    small = float(rec["page"].get("font_size") or 20) * 0.84; need = 150.0 * rl["min_final_px"] / small
+                    ok = [d for d in (72, 100, 120) if d >= need]
+                    dpi = R("dpi_pick").choice(ok) if ok else (int(-(-need // 5) * 5) if need <= 140 else None)
+                if dpi or not rl.get("min_final_px"):
+                    realism.op_low_dpi(st, R("low_dpi"), N("low_dpi"), s_scan, dpi)
             q = D.op_jpeg(st, R("jpeg2"), N("jpeg2"), s_scan)
     else:
         q = 95                                                      # no capture damage: the page is saved as it is

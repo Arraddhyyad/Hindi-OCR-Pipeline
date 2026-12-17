@@ -82,7 +82,12 @@ def op_blots(st, rng, nrng, sev, lib):
             cx, cy = rng.uniform(0.05, 0.95) * W, rng.uniform(0.05, 0.95) * H
         if assets and rng.random() < 0.35:
             im = tint(rng.choice(assets), k); wpx = rng.uniform(14, 80 if sev < 1.2 else 130)
-            poly = place(st.img, im, cx, cy, width=wpx, angle=rng.uniform(0, 360), opacity=rng.uniform(0.55, 0.95), flip=rng.random() < .5)
+            if getattr(st, "organic_marks", False):             # no round, solid discs: smaller, uneven, see-through ink
+                wpx = min(wpx, rng.uniform(14, 60)); op_ = rng.uniform(0.35, 0.75)
+                im = im.resize((im.width, max(4, int(im.height * rng.uniform(0.55, 1.0)))), Image.LANCZOS)
+                poly = place(st.img, im, cx, cy, width=wpx, angle=rng.uniform(0, 360), opacity=op_, flip=rng.random() < .5)
+            else:
+                poly = place(st.img, im, cx, cy, width=wpx, angle=rng.uniform(0, 360), opacity=rng.uniform(0.55, 0.95), flip=rng.random() < .5)
         else:                                                      # small drop with short tail
             r = rng.uniform(1.4, 5.5 * sev); ss = 4; sz = int(r * 2 * ss + 24 * ss)
             im = Image.new("L", (sz, sz), 0); d = ImageDraw.Draw(im)
@@ -156,6 +161,38 @@ def op_folds(st, rng, nrng, sev, lib):
 _torn_cache = {}
 
 
+def _fractal(nrng, length, scales=(3, 8, 20, 60), amps=(1.0, 0.55, 0.3, 0.15)):
+    """1-D noise with detail at several sizes (big bays down to fibres), so no two stretches of an edge look alike."""
+    out = np.zeros(length, np.float32)
+    for sc, a in zip(scales, amps):
+        n = max(4, int(length / sc) + 2)
+        out += a * cv2.resize(nrng.standard_normal(n).astype(np.float32).reshape(-1, 1), (1, length), interpolation=cv2.INTER_CUBIC).ravel()
+    return out
+
+
+def _tear_profile_irregular(lib, rng, nrng, length):
+    """A tear that never repeats: the real torn-edge photo is stretched ONCE along the whole edge (not tiled), then mixed with multi-scale noise and
+    occasional deeper bites. Only used when degrade.realism.irregular_tear is on."""
+    items = lib.get("torn_edges")
+    base = np.zeros(length, np.float32)
+    if items:
+        a = rng.choice(items)
+        _tear_profile(lib, random.Random(f"warm|{a.name}"), nrng, 10)                    # fills the cache of raw contours (the choice made inside is irrelevant here)
+        raw = _torn_cache.get(a.name)
+        if raw is not None and len(raw) > 50:
+            n = max(40, int(len(raw) * rng.uniform(0.6, 1.0))); o = rng.randint(0, len(raw) - n)
+            win = raw[o:o + n][::-1] if rng.random() < 0.5 else raw[o:o + n]
+            base = cv2.resize(win.reshape(-1, 1).astype(np.float32), (1, length), interpolation=cv2.INTER_AREA).ravel()
+            base = base * (rng.uniform(0.25, 0.5) * length / max(1.0, float(len(win)))) if False else base * rng.uniform(0.25, 0.5)
+    fr = _fractal(nrng, length); fr -= fr.min()
+    prof = base + fr * rng.uniform(5, 11)
+    for _ in range(rng.randint(0, 3)):                                                  # a few deeper bites of uneven width
+        c0, w0 = rng.randrange(length), rng.randint(max(6, length // 60), max(12, length // 18))
+        bite = np.exp(-0.5 * ((np.arange(length) - c0) / (w0 / 2.5)) ** 2).astype(np.float32)
+        prof = prof + bite * rng.uniform(10, 38)
+    return np.maximum(prof, 0)
+
+
 def _tear_profile(lib, rng, nrng, length):
     """1-D tear contour (depth lost, in px) per position along the edge. From the torn-edge photo when available."""
     items = lib.get("torn_edges")
@@ -197,6 +234,9 @@ def _void_bg(st, rng, nrng, lib, M):
         v = rng.uniform(0.04, 0.2) if kind != "light" else rng.uniform(0.86, 0.97)
         bg = np.ones((H, W, 3), np.float32) * np.array([v, v * rng.uniform(.96, 1.0), v * rng.uniform(.92, 1.0)], np.float32)
     sh = cv2.GaussianBlur(M, (0, 0), rng.uniform(8, 16))
+    if getattr(st, "irregular_tear", False) and kind != "paper":                 # a scanner lid or desk is never a flat colour: soft unevenness and grain
+        bg = bg * (1 + 0.05 * _noise_field(nrng, H, W, 180)[..., None]) * (1 + 0.012 * nrng.standard_normal((H, W, 1)).astype(np.float32))
+        bg = np.clip(bg, 0, 1)
     bg *= (1 - 0.45 * np.clip(sh, 0, 1) * (1 - M))[..., None]       # contact shadow next to the paper
     return bg, kind
 
@@ -211,7 +251,7 @@ def op_tear(st, rng, nrng, sev, lib):
     for side in sides:
         horizontal = side in ("top", "bottom")
         length, depth_total = (W, H) if horizontal else (H, W)
-        prof = _tear_profile(lib, rng, nrng, length)
+        prof = (_tear_profile_irregular if getattr(st, "irregular_tear", False) else _tear_profile)(lib, rng, nrng, length)
         base = rng.uniform(0.004, 0.012 * sev + 0.008) * depth_total          # how far in the tear sits
         cut = base + prof                                                      # lost depth along the edge
         if getattr(st, "cap_tear", False): cut = np.minimum(cut, 0.14 * depth_total)      # v3: big torn-out chunks of the new assets never eat the text block

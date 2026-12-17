@@ -30,7 +30,9 @@ def word_styles(n: int, ty: dict, para_index: int, kind: str):
         while i < n:
             run = rnd.randint(2, 7)
             if rnd.random() < 0.55:
-                m = rnd.choice([0.78, 0.85, 0.92, 1.15, 1.3]) if ty["font_mix"] == "mixed" else rnd.choice([0.7, 0.78, 0.85, 0.92])
+                pool = [0.78, 0.85, 0.92, 1.15, 1.3] if ty["font_mix"] == "mixed" else [0.7, 0.78, 0.85, 0.92]
+                if ty.get("min_mult"): pool = [x for x in pool if x >= ty["min_mult"]]           # readability floor: smaller runs may not go below this
+                m = rnd.choice(pool)
                 for j in range(i, min(n, i + run)): sizes[j] = m
             i += run
     out = []

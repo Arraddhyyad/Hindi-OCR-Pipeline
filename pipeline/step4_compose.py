@@ -97,12 +97,15 @@ def add_header(c: Ctx):
         w = cw * rng.uniform(0.55, 0.95); h = im.height * w / im.width
         text_h = c.fs * 1.45 + 14
         stretch = None
-        if cfg.get("header_stretch", 0.0) and rng.random() < cfg["header_stretch"]:        # v3: a printed band across the full width of the text block, like real stamp-paper and letterheads
+        if cfg.get("header_full_width"):                                                      # a printed band edge to edge across the top of the sheet, as on stamp paper
+            full_h = max(60.0, min(im.height * c.W / im.width, zone_h - text_h - 8)); stretch = (float(c.W), full_h); w, h = float(c.W), full_h
+        elif cfg.get("header_stretch", 0.0) and rng.random() < cfg["header_stretch"]:        # v3: a printed band across the full width of the text block, like real stamp-paper and letterheads
             w = cw * rng.uniform(0.94, 1.02); h = max(60.0, zone_h - text_h - 14) * rng.uniform(0.8, 1.0)
             stretch = (w, h)
         elif h > zone_h - text_h - 8:
             h = zone_h - text_h - 8; w = h * im.width / im.height
         cx = (c.cx0 + c.cx1) / 2 + (rng.uniform(-8, 8) if stretch else rng.uniform(-25, 25)); cy = top + 6 + h / 2
+        if cfg.get("header_full_width"): cx = c.W / 2; cy = rng.uniform(3, 12) + h / 2; top = cy - h / 2 - 6
         poly = place(c.base, im, cx, cy, width=w, stretch=stretch, angle=rng.uniform(-0.7, 0.7), opacity=rng.uniform(0.85, 1.0))
         c.add("header_banner", poly, False, asset=a.name)
         y_text = top + 6 + h + 8; info["asset"] = a.name
@@ -171,6 +174,11 @@ def add_stamps(c: Ctx):
     n = _wc(rng, c.cfg["stamps"]); out = []
     for _ in range(n):
         a = c.lib.pick("stamps", rng)
+        if a is not None and c.cfg.get("unique_stamps"):                                          # never the same stamp twice on one page
+            for _t in range(8):
+                if a.name not in out: break
+                a = c.lib.pick("stamps", rng)
+            if a.name in out: break
         if a is None: break
         im = a.load(); col = None
         if rng.random() < 0.5:

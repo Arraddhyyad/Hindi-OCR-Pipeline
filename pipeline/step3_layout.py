@@ -419,4 +419,12 @@ def plan_page(cfg, rng, seed=None) -> PageStyle:
             import random as _r
             hrng2 = _r.Random(f"hard|{seed}"); st.ext["hard"] = True
             st.ext["hand"]["messy"] = round(hrng2.uniform(*hd["messy"]), 2); st.ext["hand"]["spread"] = round(hrng2.uniform(*hd["ink_spread"]), 2)
+    rd = cfg.get("readability")
+    if rd and (st.ext or {}).get("page_style") in (None, "printed"):   # the smallest printed text (table cells are set at .84 of the body) stays at min_text_frac of the page width
+        body_min = rd["min_text_frac"] * st.width / 0.84
+        st.fs_min = max(st.fs_min, body_min); st.fs_max = max(st.fs_max, body_min + 6)
+        ext = st.ext or {"faces": []}
+        if "fs_target" in ext: ext["fs_target"] = max(ext["fs_target"], round(body_min + 0.5, 1))
+        if ext.get("typo"): ext["typo"] = {**ext["typo"], "min_mult": rd.get("small_run_min", 0.85)}
+        ext["fs_floor"] = round(body_min, 1); st.ext = ext
     return st

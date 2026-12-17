@@ -74,7 +74,8 @@ class PageRunner:
         else:
             def go():
                 scale, res, doc = (0.65 if (st.ext or {}).get("tables") else 1.0), None, None      # v4: tables take a fixed share of the page
-                for phase in (0, 1):                  # v4: if a table page cannot be fitted, the second phase drops the tables and fits it as plain text
+                relaxed = False
+                for phase in (0, 1, 2):               # v4: if a table page cannot be fitted, the second phase drops the tables and fits it as plain text
                     for attempt in range(1, cfg["fit"]["max_attempts"] + 1):
                         target = max(150, int(estimate_words(st, (st.ext or {}).get("fs_target", 24.0)) * scale))
                         if (st.ext or {}).get("compact") and self.writer.name == "template":     # v2 very large type: short-form deed
@@ -95,8 +96,14 @@ class PageRunner:
                         res = self.r.fit_and_render(doc.paragraphs, st, hand=hand)
                         if res.status == "ok": break
                         scale *= (min(0.85, 0.9 / res.fill) if (res.fill and (st.ext or {}).get("tables")) else 0.8) if res.status == "overflow" else 1.25
-                    if res.status == "ok" or not (st.ext or {}).get("tables"): break
-                    st.ext["tables"] = False; scale = 1.0
+                    if res.status == "ok": break
+                    if (st.ext or {}).get("tables"): st.ext["tables"] = False; scale = 1.0; continue
+                    if cfg.get("readability") and not relaxed:       # the text cannot be shortened below its required facts: give it a wider text block instead of smaller type
+                        relaxed = True; scale = 1.0
+                        st.margin_l = min(st.margin_l, 70); st.margin_r = min(st.margin_r, 70); st.margin_t = min(st.margin_t, 110); st.margin_b = min(st.margin_b, 110)
+                        if st.ext: st.ext["box"] = False; st.ext["relaxed_layout"] = True; st.ext["compact"] = True; st.ext["dense"] = False
+                        continue
+                    break
                 return doc, res, attempt
             doc, res, attempt = timed(2, go)
             s2 = {"id": pid, "writer": doc.writer, "paragraphs": doc.paragraphs, "transcript": doc.text, "attempts": attempt, "fit_status": res.status}
@@ -136,7 +143,10 @@ class PageRunner:
                 fm = cfg["degrade"].get("families") or {}
                 if fm.get("enabled"):                      # three independent controls (scan / paper / ink), each 0..3; fixed `levels` or drawn from `weights`
                     lv = {}
+                    sched = fm.get("schedule")                 # optional list of {scan, paper, ink} by page number: an exact mix of damage levels over a run
+                    if sched: lv = {k: int(v) for k, v in sched[int(str(pid).split("_")[-1]) % len(sched)].items()}
                     for fam in FAMILIES:
+                        if fam in lv: continue
                         if fam in (fm.get("levels") or {}): lv[fam] = int(fm["levels"][fam])
                         else:
                             w = fm["weights"][fam]; lv[fam] = random.Random(f"fam|{seed}|{fam}").choices([int(k) for k in w], weights=list(w.values()))[0]
